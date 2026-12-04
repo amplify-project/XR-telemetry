@@ -166,6 +166,13 @@ function client(url, skewMs = 0) {
   const nu = consOld.events.find((e) => e.type === 'update' && e.id === 'lip-player');
   check(nu && nu.h === null, 'and h is null for a pose without hands', nu);
 
+  // ── the player's interaction events keep their extra fields (media_t, hand) ──
+  hp.send(JSON.stringify({ s: 'event', b: [{ t: 5, w: Date.now(), media_t: 12.5, name: 'select', value: 'SAX', hand: 'right' }] }));
+  await wait(150);
+  const pe = consAll.events.find((e) => e.type === 'sample' && e.signal === 'event' && e.device === 'lip-hands');
+  check(pe && pe.name === 'select' && pe.value === 'SAX' && pe.media_t === 12.5 && pe.hand === 'right',
+        'player events keep name/value plus media_t and hand', pe);
+
   // ── snapshot for a late consumer ──
   const late = await client(`${B}/consume?token=${OUT}`);
   await wait(100);
