@@ -293,11 +293,16 @@ a remote gateway, a reference-clock `srv_ts` on every wearable sample. Optional 
 `srv_ts` once direct producers can get a reference clock (§6).
 
 **Livestreamed Immersive Player** — today publishes to its own relay with a
-compact wire format (`p`, `q`, `z`, `f`, `r`, `mt`, `rec`). Mapping: `p`→`px py pz`,
+compact wire format (`p`, `q`, `z`, `f`, `r`, `h`, `mt`, `rec`). Mapping: `p`→`px py pz`,
 `q`→`qx qy qz qw`, `gaze`→`gx gy gz`, `mt`→`media_t`, `srv`→`srv_ts`;
 `z` (zoom), `f` (focused source), `r` (emoji reaction id from the XR menu,
 present only while the reaction is held, ~3 s) and `rec` (voice recording id)
 stay as project fields on `pose`.
+`h` is the pose of each hand or controller, `{ l?, r? }` with
+`[x,y,z,qx,qy,qz,qw]` in the same frame as the head (the controller's grip, or
+the wrist when hand tracking is on); the gateway flattens it to `lx ly lz lqx lqy
+lqz lqw` and `rx ry rz rqx rqy rqz rqw`, and a side that is not tracked is
+absent. The hello's `meta.input` (`hand` | `controller`) says which it is.
 
 ## 12. Open questions
 
