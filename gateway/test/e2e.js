@@ -148,6 +148,31 @@ function client(url, skewMs = 0) {
   check(up && up.p.join() === '0,1.6,0' && up.q.join() === '0,0,0,1' && up.gaze.join() === '0,0,-1' && up.mt === 12.5 && up.z === 0.3 && up.f === 2 &&
         up.rec === 'take-1' && consOld.events.every((e) => e.type !== 'sample'), 'format=legacy gives a relay consumer its old update messages, poses only', up);
 
+  // ── hand / controller poses (h) ride on the pose, flattened ──
+  const hp = await client(`${B}/ingest?token=${IN}`);
+  hp.send(JSON.stringify({ hello: 'lip-hands', meta: { mode: 'vr', frame: 'local-floor', input: 'controller' } }));
+  hp.send(JSON.stringify({ b: [{ t: 1, w: Date.now(), mt: 1, p: [0, 1.6, 0], q: [0, 0, 0, 1], z: 0, f: -1,
+                                 h: { l: [0.1, 1, -0.3, 0, 0, 0, 1], r: [-0.2, 1.1, -0.4, 0, 0.7071, 0, 0.7071] } }] }));
+  hp.send(JSON.stringify({ b: [{ t: 2, w: Date.now(), mt: 2, p: [0, 1.6, 0], q: [0, 0, 0, 1], z: 0, f: -1, h: { l: [0.3, 1, -0.3, 0, 0, 0, 1] } }] }));
+  await wait(150);
+  const hs = consAll.events.filter((e) => e.type === 'sample' && e.signal === 'pose' && e.device === 'lip-hands');
+  const h1 = hs[0], h2 = hs[1];
+  check(h1 && h1.lx === 0.1 && h1.lqw === 1 && h1.rx === -0.2 && h1.rqy === 0.7071 && h1.input === 'controller',
+        'h is flattened to lx…lqw / rx…rqw on the pose (and the hello input kept)', h1);
+  check(h2 && h2.lx === 0.3 && h2.rx === undefined, 'a side that is not tracked is simply absent', h2);
+  const hu = consOld.events.filter((e) => e.type === 'update' && e.id === 'lip-hands')[0];
+  check(hu && hu.h && hu.h.l.join() === '0.1,1,-0.3,0,0,0,1' && hu.h.r.join() === '-0.2,1.1,-0.4,0,0.7071,0,0.7071',
+        'format=legacy returns h again as {l, r}', hu);
+  const nu = consOld.events.find((e) => e.type === 'update' && e.id === 'lip-player');
+  check(nu && nu.h === null, 'and h is null for a pose without hands', nu);
+
+  // ── the player's interaction events keep their extra fields (media_t, hand) ──
+  hp.send(JSON.stringify({ s: 'event', b: [{ t: 5, w: Date.now(), media_t: 12.5, name: 'select', value: 'SAX', hand: 'right' }] }));
+  await wait(150);
+  const pe = consAll.events.find((e) => e.type === 'sample' && e.signal === 'event' && e.device === 'lip-hands');
+  check(pe && pe.name === 'select' && pe.value === 'SAX' && pe.media_t === 12.5 && pe.hand === 'right',
+        'player events keep name/value plus media_t and hand', pe);
+
   // ── snapshot for a late consumer ──
   const late = await client(`${B}/consume?token=${OUT}`);
   await wait(100);
@@ -193,8 +218,9 @@ function client(url, skewMs = 0) {
   check(Math.abs(skewRow.t_ref - (skewRow.timestamp - 2.5)) < 0.1, 'export t_ref corrects that wearable onto the reference clock', skewRow);
   const csv = await (await call('GET', '/sessions/pilot-x/export?signal=pose')).text();
   const [head, ...rows] = csv.trim().split('\n');
-  check(head.startsWith('t_ref,ts,signal,device,session') && head.includes('px') && head.includes('media_t') && rows.length === 1 && rows[0].includes('lip-player'),
-        'CSV export of one signal', csv.slice(0, 300));
+  check(head.startsWith('t_ref,ts,signal,device,session') && head.includes('px') && head.includes('media_t') && rows.length === 3 && rows.some((r) => r.includes('lip-player')) && rows.some((r) => r.includes('lip-hands')) &&
+        head.includes('lqw') && head.includes('rx'),
+        'CSV export of one signal (hand columns included)', csv.slice(0, 300));
   const nd = (await (await call('GET', '/sessions/pilot-x/export?format=ndjson')).text()).trim().split('\n').map(JSON.parse);
   check(nd.some((r) => r.signal === 'physio_metrics' && r.hr === 80) && nd.some((r) => r.name === 'song-2'), 'NDJSON export of everything, numbers as numbers');
   check((await call('GET', '/sessions/nope/export')).status === 404, 'export of an unknown session → 404');
